@@ -1,13 +1,13 @@
-# Prévia 3D no Explorer (3MF · STL · OBJ)
+# Prévia 3D no Explorer (3MF · STL · OBJ · G-code)
 
 Veja modelos 3D direto no **painel de visualização do Windows Explorer**, sem abrir o fatiador.
 Feito para organizar pastas grandes de projetos de impressão 3D, com suporte a **projetos multi-plate do Bambu Studio / OrcaSlicer**.
 
 *[English below](#english)*
 
-| Projeto com várias plates | STL | Modelo pesado (173 MB) |
-|---|---|---|
-| ![plates](docs/plate.png) | ![stl](docs/stl.png) | ![large](docs/large.png) |
+| Projeto com várias plates | STL | Modelo pesado (173 MB) | Arquivo fatiado (G-code) |
+|---|---|---|---|
+| ![plates](docs/plate.png) | ![stl](docs/stl.png) | ![large](docs/large.png) | ![gcode](docs/gcode.png) |
 
 ## Recursos
 
@@ -17,6 +17,7 @@ Feito para organizar pastas grandes de projetos de impressão 3D, com suporte a 
 - **Miniatura**: alterna para a imagem da plate salva pelo fatiador, que também aparece na hora enquanto o 3D carrega.
 - **Rodapé** com quantidade de objetos, triângulos, dimensões (X × Y × Z mm) e nomes das peças.
 - **Arquivos enormes** são simplificados automaticamente por agrupamento de vértices, sem deixar buracos.
+- **Arquivos fatiados e G-code**: projetos baixados da impressora (`.gcode.3mf`, sem malhas) e arquivos `.gcode` mostram o **caminho de impressão em 3D** (paredes externas e superfícies), com tempo estimado, peso e tipo de filamento. Plates não fatiadas mostram a miniatura.
 - **Tema claro/escuro** seguindo o Windows.
 - Também lê 3MF genéricos (componentes, extensão *production*), STL binário/ASCII e OBJ.
 
@@ -60,6 +61,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 | Arquivo | Função |
 |---|---|
 | `src/ModelLoader.cs` | Leitura de 3MF (plates, componentes, filamentos, mesa), STL e OBJ |
+| `src/Gcode.cs` | Leitura de G-code (Bambu, Orca, Prusa): caminho de extrusão, miniatura embutida, resumo |
 | `src/PreviewView.cs` | Interface WPF: viewport 3D, câmera orbital, barra de plates |
 | `src/PreviewHandler.cs` | Preview handler COM (`IPreviewHandler`, `IInitializeWithStream/File`) |
 | `src/Viewer.cs` | Visualizador avulso e gerador de imagens (`--snapshot`) |

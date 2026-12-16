@@ -5,7 +5,7 @@
 param([string]$Src, [switch]$Remove)
 $ErrorActionPreference = "Stop"
 $clsid = "{7A3E5B1D-4C2F-4E8A-9B61-3D0F5C2A8E47}"
-$name = "Previa 3D (3MF/STL/OBJ)"
+$name = "Previa 3D (3MF/STL/OBJ/G-code)"
 $dest = Join-Path $env:ProgramFiles "Bambu3DPreview"
 $c = "HKLM:\Software\Classes\CLSID\$clsid"
 $ph = "HKLM:\Software\Microsoft\Windows\CurrentVersion\PreviewHandlers"
@@ -16,7 +16,7 @@ $backup = "HKLM:\Software\Bambu3DPreview\OriginalHandlers"
 Get-Process prevhost -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500
 if ($Remove) {
-    foreach ($ext in ".3mf", ".stl", ".obj") {
+    foreach ($ext in ".3mf", ".stl", ".obj", ".gcode") {
         $k = "HKLM:\Software\Classes\$ext\shellex\$previewKey"
         if ((Test-Path $k) -and ((Get-Item $k).GetValue("") -eq $clsid)) {
             $orig = $null
@@ -53,7 +53,7 @@ Set-ItemProperty $ph $clsid $name
 
 # o painel de visualizacao do Explorer so usa a associacao de maquina (HKLM)
 if (-not (Test-Path $backup)) { New-Item -Force $backup | Out-Null }
-foreach ($ext in ".3mf", ".stl", ".obj") {
+foreach ($ext in ".3mf", ".stl", ".obj", ".gcode") {
     $k = "HKLM:\Software\Classes\$ext\shellex\$previewKey"
     if (Test-Path $k) {
         $cur = (Get-Item $k).GetValue("")
