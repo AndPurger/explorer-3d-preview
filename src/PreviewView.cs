@@ -319,7 +319,7 @@ namespace Bambu3DPreview
             {
                 var b = g.Bounds;
                 string dims = b.IsEmpty ? "" : string.Format(CultureInfo.GetCultureInfo("pt-BR"), " · {0:0.#} × {1:0.#} × {2:0.#} mm", b.SizeX, b.SizeY, b.SizeZ);
-                string detail = g.IsToolpath ? " · caminho do G-code" : " · " + g.Triangles.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " triângulos";
+                string detail = g.IsToolpath ? " · reconstruído do G-code" : " · " + g.Triangles.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " triângulos";
                 info.Text = print + count + detail + dims + (g.Decimated ? " (simplificado)" : "");
             }
             else info.Text = print + count;
@@ -381,8 +381,7 @@ namespace Bambu3DPreview
             {
                 Toolpath tp;
                 using (var s = plate.Gcode()) tp = Gcode.Parse(s, null);
-                if (tp.ToolColors.Count == 0) tp.ToolColors.AddRange(plate.FilamentColors);
-                var gg = Gcode.Build(tp, MaxTriangles, plate.GcodeBed, ModelLoader.DefaultColor);
+                var gg = Gcode.Build(tp, MaxTriangles, plate.GcodeBed, ModelColor);
                 gg.IsToolpath = true;
                 return gg;
             }
@@ -396,7 +395,9 @@ namespace Bambu3DPreview
                 foreach (var p in o.Parts)
                 {
                     List<Placement> l;
-                    if (!groups.TryGetValue(p.Color, out l)) { l = new List<Placement>(); groups[p.Color] = l; order.Add(p.Color); }
+                    // tudo na mesma cor clara: forma da peça fica mais fácil de ver
+                    Color pc = ModelColor;
+                    if (!groups.TryGetValue(pc, out l)) { l = new List<Placement>(); groups[pc] = l; order.Add(pc); }
                     l.Add(p);
                 }
 
@@ -509,7 +510,9 @@ namespace Bambu3DPreview
             if (p.Z < minZ) minZ = p.Z; if (p.Z > maxZ) maxZ = p.Z;
         }
 
-        public static GeometryModel3D MakeModel(MeshGeometry3D mesh, Color color)
+        public static readonly Color ModelColor = Color.FromRgb(0xEC, 0xEC, 0xEC);
+
+        public static GeometryModel3D MakeModel(MeshGeometry3D mesh, Color color, bool sameBack = false)
         {
             var mat = new MaterialGroup();
             mat.Children.Add(new DiffuseMaterial(new SolidColorBrush(color)));
@@ -517,7 +520,8 @@ namespace Bambu3DPreview
             mat.Freeze();
             var back = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb((byte)(color.R / 2), (byte)(color.G / 2), (byte)(color.B / 2))));
             back.Freeze();
-            var gm = new GeometryModel3D(mesh, mat) { BackMaterial = back };
+            // faixas do G-code não têm lado de dentro/fora definido: os dois lados iguais
+            var gm = new GeometryModel3D(mesh, mat) { BackMaterial = sameBack ? (Material)mat : back };
             gm.Freeze();
             return gm;
         }

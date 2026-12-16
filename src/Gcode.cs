@@ -15,6 +15,7 @@ namespace Bambu3DPreview
         public float X0, Y0, X1, Y1, Z, H, W;
         public int Layer;
         public byte Tool;
+        public bool Surface; // topo da peça (plano); senão é parede externa (vertical)
     }
 
     public class Toolpath
@@ -28,18 +29,22 @@ namespace Bambu3DPreview
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // Bambu/Orca ("; FEATURE:") e PrusaSlicer (";TYPE:"): o que fica escondido dentro da peça
-        static readonly HashSet<string> HiddenFeatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        // Bambu/Orca ("; FEATURE:") e PrusaSlicer (";TYPE:"): só o que forma a superfície da peça.
+        // Suportes, brim, saia, torre de limpeza e o interior ficam de fora, como no "Preparar".
+        static readonly HashSet<string> WallFeatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "Inner wall", "Sparse infill", "Internal solid infill", "Internal Bridge",
-            "Perimeter", "Internal infill", "Solid infill"
+            "Outer wall", "Overhang wall", "External perimeter", "Overhang perimeter"
+        };
+        static readonly HashSet<string> SurfaceFeatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Top surface", "Top solid infill"
         };
 
         /// <summary>Lê o caminho de extrusão. Ignora deslocamentos, retrações e a linha de purga antes da 1ª camada.</summary>
         public static Toolpath Parse(Stream s, Func<bool> cancelled)
         {
             var tp = new Toolpath();
-            bool absXY = true, absE = false, started = false, hidden = false;
+            bool absXY = true, absE = false, started = false, hidden = false, surface = false;
             double x = 0, y = 0, z = 0, e = 0;
             float layerH = 0.2f, width = 0.42f;
             int layer = -1;
@@ -73,7 +78,8 @@ namespace Bambu3DPreview
                         {
                             // partes internas não aparecem por fora: pular deixa a prévia leve e fiel
                             string f = line.Substring(line.IndexOf(':') + 1).Trim();
-                            hidden = HiddenFeatures.Contains(f);
+                            surface = SurfaceFeatures.Contains(f);
+                            hidden = !surface && !WallFeatures.Contains(f);
                             if (open) { tp.Segments.Add(cur); open = false; }
                         }
                         else if (line.StartsWith("; filament_colour =")) ReadColors(line, tp.ToolColors);
@@ -122,9 +128,9 @@ namespace Bambu3DPreview
                         if (g == 2 || g == 3)
                         {
                             TryParam(line, 'I', out pi); TryParam(line, 'J', out pj);
-                            AddArc(tp, ref open, ref cur, ref cdx, ref cdy, x, y, nx, ny, pi, pj, g == 2, (float)nz, h, width, Math.Max(layer, 0), tool);
+                            AddArc(tp, ref open, ref cur, ref cdx, ref cdy, x, y, nx, ny, pi, pj, g == 2, (float)nz, h, width, Math.Max(layer, 0), tool, surface);
                         }
-                        else AddLine(tp, ref open, ref cur, ref cdx, ref cdy, x, y, nx, ny, (float)nz, h, width, Math.Max(layer, 0), tool);
+                        else AddLine(tp, ref open, ref cur, ref cdx, ref cdy, x, y, nx, ny, (float)nz, h, width, Math.Max(layer, 0), tool, surface);
                     }
                     else if (open && (hx || hy || hz)) { tp.Segments.Add(cur); open = false; }
                     x = nx; y = ny; z = nz;
@@ -136,7 +142,7 @@ namespace Bambu3DPreview
         }
 
         static void AddArc(Toolpath tp, ref bool open, ref Segment cur, ref double cdx, ref double cdy,
-            double x0, double y0, double x1, double y1, double i, double j, bool cw, float z, float h, float w, int layer, byte tool)
+            double x0, double y0, double x1, double y1, double i, double j, bool cw, float z, float h, float w, int layer, byte tool, bool surf)
         {
             double cx = x0 + i, cy = y0 + j;
             double a0 = Math.Atan2(y0 - cy, x0 - cx), a1 = Math.Atan2(y1 - cy, x1 - cx);
@@ -150,26 +156,26 @@ namespace Bambu3DPreview
             {
                 double a = a0 + sweep * k / n;
                 double qx = k == n ? x1 : cx + rad * Math.Cos(a), qy = k == n ? y1 : cy + rad * Math.Sin(a);
-                AddLine(tp, ref open, ref cur, ref cdx, ref cdy, px, py, qx, qy, z, h, w, layer, tool);
+                AddLine(tp, ref open, ref cur, ref cdx, ref cdy, px, py, qx, qy, z, h, w, layer, tool, surf);
                 px = qx; py = qy;
             }
         }
 
         static void AddLine(Toolpath tp, ref bool open, ref Segment cur, ref double cdx, ref double cdy,
-            double x0, double y0, double x1, double y1, float z, float h, float w, int layer, byte tool)
+            double x0, double y0, double x1, double y1, float z, float h, float w, int layer, byte tool, bool surf)
         {
             double dx = x1 - x0, dy = y1 - y0;
             double len = Math.Sqrt(dx * dx + dy * dy);
             if (len < 1e-4) return;
             dx /= len; dy /= len;
-            if (open && cur.Z == z && cur.Tool == tool && cur.W == w &&
+            if (open && cur.Z == z && cur.Tool == tool && cur.W == w && cur.Surface == surf &&
                 Math.Abs(cur.X1 - x0) < 1e-3 && Math.Abs(cur.Y1 - y0) < 1e-3 && dx * cdx + dy * cdy > 0.9986) // ~3°
             {
                 cur.X1 = (float)x1; cur.Y1 = (float)y1;
                 return;
             }
             if (open) tp.Segments.Add(cur);
-            cur = new Segment { X0 = (float)x0, Y0 = (float)y0, X1 = (float)x1, Y1 = (float)y1, Z = z, H = h, W = w, Layer = layer, Tool = tool };
+            cur = new Segment { X0 = (float)x0, Y0 = (float)y0, X1 = (float)x1, Y1 = (float)y1, Z = z, H = h, W = w, Layer = layer, Tool = tool, Surface = surf };
             cdx = dx; cdy = dy; open = true;
         }
 
@@ -270,50 +276,59 @@ namespace Bambu3DPreview
         }
 
         // ---------------- geometria ----------------
-        /// <summary>Monta caixas (topo + laterais) para cada segmento; agrupa camadas se passar do limite.</summary>
-        public static PlateGeometry Build(Toolpath tp, int maxTriangles, Rect3D bed, Color fallback)
+        /// <summary>Reconstrói a superfície da peça: paredes externas viram faixas verticais e o topo vira
+        /// placas planas. Se passar do limite, junta camadas de parede.</summary>
+        public static PlateGeometry Build(Toolpath tp, int maxTriangles, Rect3D bed, Color color)
         {
             var result = new PlateGeometry { Model = new Model3DGroup(), Bounds = Rect3D.Empty };
-            int segs = tp.Segments.Count;
-            int stride = Math.Max(1, (int)Math.Ceiling(segs * 6.0 / maxTriangles));
+            int walls = 0, surfs = 0;
+            foreach (var sg in tp.Segments) if (sg.Surface) surfs++; else walls++;
+            int budget = Math.Max((maxTriangles - surfs * 2) / 4, maxTriangles / 8);
+            int stride = Math.Max(1, (int)Math.Ceiling((double)walls / budget));
             result.Decimated = stride > 1;
 
-            var byTool = new Dictionary<int, Point3DCollection>();
+            var pts = new Point3DCollection();
             double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
             foreach (var sg in tp.Segments)
             {
-                // com stride>1, mantém só a camada de cima de cada grupo e a engrossa
-                if (stride > 1 && (sg.Layer % stride) != stride - 1 && sg.Layer != tp.Layers - 1) continue;
-                float h = stride > 1 ? sg.H * stride : sg.H;
-                Point3DCollection pts;
-                if (!byTool.TryGetValue(sg.Tool, out pts)) { pts = new Point3DCollection(); byTool[sg.Tool] = pts; }
                 double dx = sg.X1 - sg.X0, dy = sg.Y1 - sg.Y0, len = Math.Sqrt(dx * dx + dy * dy);
                 if (len < 1e-6) continue;
-                double nx = -dy / len * sg.W / 2, ny = dx / len * sg.W / 2;
-                double zt = sg.Z, zb = Math.Max(0, sg.Z - h);
-                var a1 = new Point3D(sg.X0 + nx, sg.Y0 + ny, zt); var a2 = new Point3D(sg.X0 - nx, sg.Y0 - ny, zt);
-                var b1 = new Point3D(sg.X1 + nx, sg.Y1 + ny, zt); var b2 = new Point3D(sg.X1 - nx, sg.Y1 - ny, zt);
-                var a1b = new Point3D(a1.X, a1.Y, zb); var a2b = new Point3D(a2.X, a2.Y, zb);
-                var b1b = new Point3D(b1.X, b1.Y, zb); var b2b = new Point3D(b2.X, b2.Y, zb);
-                // topo
-                pts.Add(a2); pts.Add(b2); pts.Add(b1); pts.Add(a2); pts.Add(b1); pts.Add(a1);
-                // lado esquerdo (+n) e direito (-n)
-                pts.Add(a1); pts.Add(b1); pts.Add(b1b); pts.Add(a1); pts.Add(b1b); pts.Add(a1b);
-                pts.Add(a2); pts.Add(a2b); pts.Add(b2b); pts.Add(a2); pts.Add(b2b); pts.Add(b2);
-                minX = Math.Min(minX, Math.Min(sg.X0, sg.X1) - sg.W); maxX = Math.Max(maxX, Math.Max(sg.X0, sg.X1) + sg.W);
-                minY = Math.Min(minY, Math.Min(sg.Y0, sg.Y1) - sg.W); maxY = Math.Max(maxY, Math.Max(sg.Y0, sg.Y1) + sg.W);
+                double zt = sg.Z, zb;
+                if (sg.Surface)
+                {
+                    double nx = -dy / len * sg.W / 2, ny = dx / len * sg.W / 2;
+                    var a1 = new Point3D(sg.X0 + nx, sg.Y0 + ny, zt); var a2 = new Point3D(sg.X0 - nx, sg.Y0 - ny, zt);
+                    var b1 = new Point3D(sg.X1 + nx, sg.Y1 + ny, zt); var b2 = new Point3D(sg.X1 - nx, sg.Y1 - ny, zt);
+                    pts.Add(a2); pts.Add(b2); pts.Add(b1); pts.Add(a2); pts.Add(b1); pts.Add(a1);
+                    zb = zt;
+                }
+                else
+                {
+                    // com stride>1, mantém só a camada de cima de cada grupo e estica a faixa
+                    if (stride > 1 && (sg.Layer % stride) != stride - 1 && sg.Layer != tp.Layers - 1) continue;
+                    float h = stride > 1 ? sg.H * stride : sg.H;
+                    zb = Math.Max(0, zt - h);
+                    var a = new Point3D(sg.X0, sg.Y0, zt); var b = new Point3D(sg.X1, sg.Y1, zt);
+                    var ab = new Point3D(sg.X0, sg.Y0, zb); var bb = new Point3D(sg.X1, sg.Y1, zb);
+                    pts.Add(a); pts.Add(ab); pts.Add(bb); pts.Add(a); pts.Add(bb); pts.Add(b);
+                    // tampa da largura da linha: fecha as frestas entre camadas nas partes inclinadas
+                    double nx = -dy / len * sg.W * 0.75, ny = dx / len * sg.W * 0.75;
+                    var a1 = new Point3D(sg.X0 + nx, sg.Y0 + ny, zt); var a2 = new Point3D(sg.X0 - nx, sg.Y0 - ny, zt);
+                    var b1 = new Point3D(sg.X1 + nx, sg.Y1 + ny, zt); var b2 = new Point3D(sg.X1 - nx, sg.Y1 - ny, zt);
+                    pts.Add(a2); pts.Add(b2); pts.Add(b1); pts.Add(a2); pts.Add(b1); pts.Add(a1);
+                }
+                minX = Math.Min(minX, Math.Min(sg.X0, sg.X1)); maxX = Math.Max(maxX, Math.Max(sg.X0, sg.X1));
+                minY = Math.Min(minY, Math.Min(sg.Y0, sg.Y1)); maxY = Math.Max(maxY, Math.Max(sg.Y0, sg.Y1));
                 minZ = Math.Min(minZ, zb); maxZ = Math.Max(maxZ, zt);
             }
 
-            foreach (var kv in byTool)
+            if (pts.Count > 0)
             {
-                if (kv.Value.Count == 0) continue;
-                Color color = kv.Key < tp.ToolColors.Count ? tp.ToolColors[kv.Key] : (tp.ToolColors.Count > 0 ? tp.ToolColors[0] : fallback);
-                result.Triangles += kv.Value.Count / 3;
-                kv.Value.Freeze();
-                var mesh = new MeshGeometry3D { Positions = kv.Value };
+                result.Triangles = pts.Count / 3;
+                pts.Freeze();
+                var mesh = new MeshGeometry3D { Positions = pts };
                 mesh.Freeze();
-                result.Model.Children.Add(PreviewView.MakeModel(mesh, color));
+                result.Model.Children.Add(PreviewView.MakeModel(mesh, color, true));
             }
             if (result.Triangles > 0)
             {
