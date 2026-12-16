@@ -1,4 +1,4 @@
-# Instala a previa 3D (3MF/STL/OBJ/G-code) no painel de visualizacao do Explorer.
+# Instala a previa 3D (3MF/STL/OBJ) no painel de visualizacao do Explorer.
 # Pede admin uma vez (UAC): a DLL vai para C:\Program Files\Bambu3DPreview e a classe e registrada em HKLM.
 $ErrorActionPreference = "Stop"
 $clsid = "{7A3E5B1D-4C2F-4E8A-9B61-3D0F5C2A8E47}"
@@ -10,7 +10,7 @@ $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-NoProf
 if ($p.ExitCode -ne 0) { throw "Falha no registro (codigo $($p.ExitCode))" }
 
 # associa as extensoes ao handler (por usuario; tem prioridade sobre o leitor 3MF da Microsoft)
-foreach ($ext in ".3mf", ".stl", ".obj", ".gcode") {
+foreach ($ext in ".3mf", ".stl", ".obj") {
     foreach ($base in "HKCU:\Software\Classes\$ext", "HKCU:\Software\Classes\SystemFileAssociations\$ext") {
         $k = "$base\shellex\$previewKey"
         if (-not (Test-Path $k)) { New-Item -Force $k | Out-Null }

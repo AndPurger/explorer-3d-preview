@@ -57,7 +57,6 @@ namespace Bambu3DPreview
         public Rect3D Bounds;
         public int Triangles;
         public bool Decimated;
-        public bool IsToolpath;
     }
 
     public class PreviewView : Grid
@@ -313,25 +312,17 @@ namespace Bambu3DPreview
 
             PlateGeometry g;
             bool has3d = cache.TryGetValue(plateIndex, out g);
-            string count = plate.Objects.Count + (plate.Objects.Count == 1 ? " objeto" : " objetos");
-            string print = string.IsNullOrEmpty(plate.PrintInfo) ? "" : plate.PrintInfo + " · ";
             if (has3d)
             {
                 var b = g.Bounds;
                 string dims = b.IsEmpty ? "" : string.Format(CultureInfo.GetCultureInfo("pt-BR"), " · {0:0.#} × {1:0.#} × {2:0.#} mm", b.SizeX, b.SizeY, b.SizeZ);
-                string detail = g.IsToolpath ? " · reconstruído do G-code" : " · " + g.Triangles.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " triângulos";
-                info.Text = print + count + detail + dims + (g.Decimated ? " (simplificado)" : "");
+                info.Text = plate.Objects.Count + (plate.Objects.Count == 1 ? " objeto" : " objetos") +
+                    " · " + g.Triangles.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " triângulos" + dims +
+                    (g.Decimated ? " (simplificado)" : "");
             }
-            else info.Text = print + count;
+            else info.Text = plate.Objects.Count + (plate.Objects.Count == 1 ? " objeto" : " objetos");
 
-            // sem nada para desenhar em 3D: mostra a miniatura em vez de "Nenhuma peça"
-            bool empty3d = has3d && g.Triangles == 0;
-            bool wantImage = thumb != null && (showImage || empty3d);
-            if (empty3d && thumb != null)
-            {
-                info.Text = print + (plate.Objects.Count > 0 ? count + " · " : "") + "sem modelo 3D no arquivo, mostrando a miniatura";
-                if (names.Count == 0) objects.Text = "Plate não fatiada neste arquivo";
-            }
+            bool wantImage = (showImage && thumb != null) || (!has3d && thumb != null);
             image.Source = thumb;
             image.Visibility = wantImage ? Visibility.Visible : Visibility.Collapsed;
             viewport.Visibility = !wantImage && has3d ? Visibility.Visible : Visibility.Hidden;
@@ -343,8 +334,9 @@ namespace Bambu3DPreview
                 else { status.Visibility = Visibility.Collapsed; }
                 FitCamera(g.Bounds);
             }
-            else if (!has3d && !showImage) ShowStatus("Montando visualização 3D…");
+            else if (!has3d && !showImage) ShowStatus(thumb != null ? "" : "Montando visualização 3D…");
             else status.Visibility = Visibility.Collapsed;
+            if (!has3d && thumb != null && !showImage) { status.Visibility = Visibility.Collapsed; }
         }
 
         void ShowStatus(string text)
@@ -372,20 +364,9 @@ namespace Bambu3DPreview
         // ---------------- geometria ----------------
         public static PlateGeometry BuildPlate(PlateData plate)
         {
+            var result = new PlateGeometry { Model = new Model3DGroup(), Bounds = Rect3D.Empty };
             int total = 0;
             foreach (var o in plate.Objects) foreach (var p in o.Parts) total += p.Mesh.TriangleCount;
-
-            // projeto fatiado sem malhas: desenha o caminho de impressão do G-code
-            if (total == 0 && plate.Gcode != null)
-            {
-                Toolpath tp;
-                using (var s = plate.Gcode()) tp = Gcode.Parse(s, null);
-                var gg = Gcode.Build(tp, MaxTriangles, plate.GcodeBed, plate.FilamentColors.Count > 0 ? plate.FilamentColors[0] : ModelLoader.DefaultColor);
-                gg.IsToolpath = true;
-                return gg;
-            }
-
-            var result = new PlateGeometry { Model = new Model3DGroup(), Bounds = Rect3D.Empty };
 
             // agrupa por cor para reduzir o número de malhas
             var groups = new Dictionary<Color, List<Placement>>();
@@ -394,8 +375,7 @@ namespace Bambu3DPreview
                 foreach (var p in o.Parts)
                 {
                     List<Placement> l;
-                    Color pc = p.Color;
-                    if (!groups.TryGetValue(pc, out l)) { l = new List<Placement>(); groups[pc] = l; order.Add(pc); }
+                    if (!groups.TryGetValue(p.Color, out l)) { l = new List<Placement>(); groups[p.Color] = l; order.Add(p.Color); }
                     l.Add(p);
                 }
 
@@ -483,7 +463,15 @@ namespace Bambu3DPreview
                 pts.Freeze();
                 var mesh = new MeshGeometry3D { Positions = pts };
                 mesh.Freeze();
-                result.Model.Children.Add(MakeModel(mesh, color));
+                var mat = new MaterialGroup();
+                mat.Children.Add(new DiffuseMaterial(new SolidColorBrush(color)));
+                mat.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)), 40));
+                mat.Freeze();
+                var back = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb((byte)(color.R / 2), (byte)(color.G / 2), (byte)(color.B / 2))));
+                back.Freeze();
+                var gm = new GeometryModel3D(mesh, mat) { BackMaterial = back };
+                gm.Freeze();
+                result.Model.Children.Add(gm);
             }
 
             if (result.Triangles > 0)
@@ -508,30 +496,7 @@ namespace Bambu3DPreview
             if (p.Z < minZ) minZ = p.Z; if (p.Z > maxZ) maxZ = p.Z;
         }
 
-        public static readonly Color ModelColor = Color.FromRgb(0xEC, 0xEC, 0xEC);
-
-        public static GeometryModel3D MakeModel(MeshGeometry3D mesh, Color color, bool sameBack = false)
-        {
-            // filamento preto/escuro sumiria no fundo escuro: clareia só na prévia
-            double lum = 0.3 * color.R + 0.59 * color.G + 0.11 * color.B;
-            if (lum < 90)
-            {
-                double t = 0.55;
-                color = Color.FromRgb((byte)(color.R + (0x90 - color.R) * t), (byte)(color.G + (0x90 - color.G) * t), (byte)(color.B + (0x90 - color.B) * t));
-            }
-            var mat = new MaterialGroup();
-            mat.Children.Add(new DiffuseMaterial(new SolidColorBrush(color)));
-            mat.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)), 40));
-            mat.Freeze();
-            var back = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb((byte)(color.R / 2), (byte)(color.G / 2), (byte)(color.B / 2))));
-            back.Freeze();
-            // faixas do G-code não têm lado de dentro/fora definido: os dois lados iguais
-            var gm = new GeometryModel3D(mesh, mat) { BackMaterial = sameBack ? (Material)mat : back };
-            gm.Freeze();
-            return gm;
-        }
-
-        public static Model3D MakeFloor(PlateData plate, Rect3D b)
+        static Model3D MakeFloor(PlateData plate, Rect3D b)
         {
             double x0, y0, w, h;
             double cx = b.X + b.SizeX / 2, cy = b.Y + b.SizeY / 2;
