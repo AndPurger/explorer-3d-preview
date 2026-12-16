@@ -17,7 +17,7 @@ Feito para organizar pastas grandes de projetos de impressão 3D, com suporte a 
 - **Miniatura**: alterna para a imagem da plate salva pelo fatiador, que também aparece na hora enquanto o 3D carrega.
 - **Rodapé** com quantidade de objetos, triângulos, dimensões (X × Y × Z mm) e nomes das peças.
 - **Arquivos enormes** são simplificados automaticamente por agrupamento de vértices, sem deixar buracos.
-- **Arquivos fatiados e G-code**: projetos baixados da impressora (`.gcode.3mf`, sem malhas) e arquivos `.gcode` abrem na imagem da plate salva pelo fatiador, com tempo estimado, peso e tipo de filamento; o botão **Ver em 3D** reconstrói a peça a partir das paredes externas do G-code (sem suportes, brim nem torre de limpeza). Plates não fatiadas mostram a miniatura.
+- **Arquivos fatiados e G-code**: projetos baixados da impressora (`.gcode.3mf`, sem malhas) e arquivos `.gcode` abrem em 3D: a peça é reconstruída a partir das paredes externas do G-code (sem suportes, brim nem torre de limpeza), com tempo estimado, peso e tipo de filamento. Plates não fatiadas mostram a miniatura.
 - **Tema claro/escuro** seguindo o Windows.
 - Também lê 3MF genéricos (componentes, extensão *production*), STL binário/ASCII e OBJ.
 

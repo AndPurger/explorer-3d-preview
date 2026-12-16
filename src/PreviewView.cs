@@ -305,8 +305,7 @@ namespace Bambu3DPreview
             var plate = scene.Plates[plateIndex];
             BitmapImage thumb = plate.Thumbnail != null ? Decode(plate.Thumbnail) : null;
             modeBtn.Visibility = thumb != null ? Visibility.Visible : Visibility.Collapsed;
-            bool slicedPlate = plate.Gcode != null && !HasMesh(plate);
-            SetButtonText(modeBtn, (slicedPlate ? !showImage : showImage) ? "Ver em 3D" : "Miniatura");
+            SetButtonText(modeBtn, showImage ? "Ver em 3D" : "Miniatura");
 
             var names = new List<string>();
             foreach (var o in plate.Objects) names.Add(o.Name);
@@ -327,9 +326,7 @@ namespace Bambu3DPreview
 
             // sem nada para desenhar em 3D: mostra a miniatura em vez de "Nenhuma peça"
             bool empty3d = has3d && g.Triangles == 0;
-            bool sliced = plate.Gcode != null && !HasMesh(plate);
-            bool imageMode = sliced ? !showImage : showImage;
-            bool wantImage = thumb != null && (imageMode || !has3d || empty3d);
+            bool wantImage = thumb != null && (showImage || empty3d);
             if (empty3d && thumb != null)
             {
                 info.Text = print + (plate.Objects.Count > 0 ? count + " · " : "") + "sem modelo 3D no arquivo, mostrando a miniatura";
@@ -346,15 +343,8 @@ namespace Bambu3DPreview
                 else { status.Visibility = Visibility.Collapsed; }
                 FitCamera(g.Bounds);
             }
-            else if (!has3d && !showImage) ShowStatus(thumb != null ? "" : "Montando visualização 3D…");
+            else if (!has3d && !showImage) ShowStatus("Montando visualização 3D…");
             else status.Visibility = Visibility.Collapsed;
-            if (!has3d && thumb != null && !showImage) { status.Visibility = Visibility.Collapsed; }
-        }
-
-        static bool HasMesh(PlateData plate)
-        {
-            foreach (var o in plate.Objects) if (o.Parts.Count > 0) return true;
-            return false;
         }
 
         void ShowStatus(string text)
@@ -522,6 +512,13 @@ namespace Bambu3DPreview
 
         public static GeometryModel3D MakeModel(MeshGeometry3D mesh, Color color, bool sameBack = false)
         {
+            // filamento preto/escuro sumiria no fundo escuro: clareia só na prévia
+            double lum = 0.3 * color.R + 0.59 * color.G + 0.11 * color.B;
+            if (lum < 90)
+            {
+                double t = 0.55;
+                color = Color.FromRgb((byte)(color.R + (0x90 - color.R) * t), (byte)(color.G + (0x90 - color.G) * t), (byte)(color.B + (0x90 - color.B) * t));
+            }
             var mat = new MaterialGroup();
             mat.Children.Add(new DiffuseMaterial(new SolidColorBrush(color)));
             mat.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)), 40));
