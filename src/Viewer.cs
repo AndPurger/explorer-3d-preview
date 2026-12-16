@@ -14,6 +14,39 @@ namespace Bambu3DPreview
         [STAThread]
         static int Main(string[] args)
         {
+            // Viewer.exe --thumb arquivo saida.png [tamanho]
+            if (args.Length >= 3 && args[0] == "--thumb")
+            {
+                try
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    int size = args.Length >= 4 ? int.Parse(args[3]) : 256;
+                    var bmp = ThumbRender.Render(args[1], File.ReadAllBytes(args[1]), size);
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(bmp));
+                    using (var f = File.Create(args[2])) enc.Save(f);
+                    File.WriteAllText(args[2] + ".txt", "ok " + sw.ElapsedMilliseconds + " ms");
+                    return 0;
+                }
+                catch (Exception ex) { File.WriteAllText(args[2] + ".txt", ex.ToString()); return 1; }
+            }
+            // Viewer.exe --summary arquivo saida.txt
+            if (args.Length >= 3 && args[0] == "--summary")
+            {
+                try
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var s = Summary.Read(args[1], () => File.OpenRead(args[1]));
+                    File.WriteAllText(args[2], string.Format("plates={0} fatiado={1} modelo={2} tempo={3} peso={4} filamento={5} tamanho={6} ({7} ms)",
+                        s.Plates, s.SlicedOnly, s.HasModel, s.Seconds > 0 ? Summary.FormatTime(s.Seconds) : "-", s.Grams, s.Filaments, s.Size, sw.ElapsedMilliseconds));
+                    return 0;
+                }
+                catch (Exception ex) { File.WriteAllText(args[2], ex.ToString()); return 1; }
+            }
+            // Viewer.exe --register-schema arquivo.propdesc | --unregister-schema arquivo.propdesc (elevado)
+            if (args.Length >= 2 && args[0] == "--register-schema") return PropertyHandler.RegisterSchema(args[1]);
+            if (args.Length >= 2 && args[0] == "--unregister-schema") return PropertyHandler.UnregisterSchema(args[1]);
+
             if (args.Length >= 3 && args[0] == "--snapshot")
             {
                 try

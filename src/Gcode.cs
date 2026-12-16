@@ -348,7 +348,8 @@ namespace Bambu3DPreview
                 gm.Freeze();
                 result.Model.Children.Add(gm);
                 result.Bounds = new Rect3D(minX, minY, minZ, maxX - minX, maxY - minY, maxZ - minZ);
-                result.Model.Children.Add(PreviewView.MakeFloor(new PlateData { Bed = bed }, result.Bounds));
+                result.Floor = PreviewView.MakeFloor(new PlateData { Bed = bed }, result.Bounds);
+                result.Model.Children.Add(result.Floor);
             }
             result.Model.Freeze();
             return result;

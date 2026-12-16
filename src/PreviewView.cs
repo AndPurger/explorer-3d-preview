@@ -57,6 +57,7 @@ namespace Bambu3DPreview
         public Rect3D Bounds;
         public int Triangles;
         public bool Decimated;
+        public Model3D Floor; // mesa (fica de fora das miniaturas)
     }
 
     public class PreviewView : Grid
@@ -73,7 +74,12 @@ namespace Bambu3DPreview
         readonly TextBlock plateLabel = new TextBlock();
         readonly TextBlock info = new TextBlock();
         readonly TextBlock objects = new TextBlock();
-        readonly Border prevBtn, nextBtn, modeBtn;
+        readonly Border prevBtn, nextBtn, modeBtn, measureBtn, bambuBtn;
+        readonly ModelVisual3D measureVisual = new ModelVisual3D();
+        readonly TextBlock measureText = new TextBlock();
+        bool measuring; readonly List<Point3D> picks = new List<Point3D>();
+        Point downPos;
+        string currentPath;
         readonly Grid stage = new Grid();
 
         SceneData scene;
@@ -108,17 +114,21 @@ namespace Bambu3DPreview
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             prevBtn = MakeButton("◀", () => ChangePlate(-1));
             nextBtn = MakeButton("▶", () => ChangePlate(1));
             modeBtn = MakeButton("Miniatura", ToggleMode);
-            modeBtn.Margin = new Thickness(10, 4, 6, 4);
+            modeBtn.Margin = new Thickness(4, 4, 6, 4);
+            measureBtn = MakeButton("Medir", ToggleMeasure);
+            measureBtn.Margin = new Thickness(10, 4, 0, 4);
+            measureBtn.ToolTip = "Clique em dois pontos da peça para medir a distância";
             plateLabel.FontWeight = FontWeights.SemiBold;
             plateLabel.FontSize = 13.5;
             plateLabel.HorizontalAlignment = HorizontalAlignment.Center;
             plateLabel.VerticalAlignment = VerticalAlignment.Center;
             plateLabel.TextTrimming = TextTrimming.CharacterEllipsis;
-            Grid.SetColumn(prevBtn, 0); Grid.SetColumn(plateLabel, 1); Grid.SetColumn(nextBtn, 2); Grid.SetColumn(modeBtn, 3);
-            top.Children.Add(prevBtn); top.Children.Add(plateLabel); top.Children.Add(nextBtn); top.Children.Add(modeBtn);
+            Grid.SetColumn(prevBtn, 0); Grid.SetColumn(plateLabel, 1); Grid.SetColumn(nextBtn, 2); Grid.SetColumn(measureBtn, 3); Grid.SetColumn(modeBtn, 4);
+            top.Children.Add(prevBtn); top.Children.Add(plateLabel); top.Children.Add(nextBtn); top.Children.Add(measureBtn); top.Children.Add(modeBtn);
             Grid.SetRow(top, 0);
             Children.Add(top);
 
@@ -130,6 +140,7 @@ namespace Bambu3DPreview
             lights.Children.Add(new DirectionalLight(Color.FromRgb(0x50, 0x50, 0x50), new Vector3D(0.4, 0.6, -1)));
             viewport.Children.Add(new ModelVisual3D { Content = lights });
             viewport.Children.Add(modelVisual);
+            viewport.Children.Add(measureVisual);
             RenderOptions.SetEdgeMode(viewport, EdgeMode.Unspecified);
 
             stage.Background = Brushes.Transparent; // captura o mouse
@@ -154,6 +165,14 @@ namespace Bambu3DPreview
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             stage.Children.Add(hint);
+            measureText.HorizontalAlignment = HorizontalAlignment.Left;
+            measureText.VerticalAlignment = VerticalAlignment.Top;
+            measureText.Margin = new Thickness(10, 8, 10, 0);
+            measureText.Padding = new Thickness(8, 4, 8, 4);
+            measureText.Background = new SolidColorBrush(Color.FromArgb(0xD0, t.Panel.R, t.Panel.G, t.Panel.B));
+            measureText.FontWeight = FontWeights.SemiBold;
+            measureText.Visibility = Visibility.Collapsed;
+            stage.Children.Add(measureText);
             stage.MouseDown += OnMouseDown;
             stage.MouseUp += OnMouseUp;
             stage.MouseMove += OnMouseMove;
@@ -162,7 +181,10 @@ namespace Bambu3DPreview
             Children.Add(stage);
 
             // ---- rodapé ----
-            var bottom = new StackPanel { Background = new SolidColorBrush(t.Panel) };
+            var bottomGrid = new Grid { Background = new SolidColorBrush(t.Panel) };
+            bottomGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bottomGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var bottom = new StackPanel();
             info.Margin = new Thickness(10, 6, 10, 0);
             info.TextTrimming = TextTrimming.CharacterEllipsis;
             objects.Margin = new Thickness(10, 2, 10, 7);
@@ -172,8 +194,15 @@ namespace Bambu3DPreview
             objects.TextTrimming = TextTrimming.CharacterEllipsis;
             bottom.Children.Add(info);
             bottom.Children.Add(objects);
-            Grid.SetRow(bottom, 2);
-            Children.Add(bottom);
+            bottomGrid.Children.Add(bottom);
+            bambuBtn = MakeButton("Abrir no Bambu Studio", OpenInBambu);
+            bambuBtn.VerticalAlignment = VerticalAlignment.Center;
+            bambuBtn.Margin = new Thickness(4, 4, 8, 4);
+            bambuBtn.Visibility = Visibility.Collapsed;
+            Grid.SetColumn(bambuBtn, 1);
+            bottomGrid.Children.Add(bambuBtn);
+            Grid.SetRow(bottomGrid, 2);
+            Children.Add(bottomGrid);
 
             Focusable = true;
             KeyDown += OnKey;
@@ -205,6 +234,7 @@ namespace Bambu3DPreview
         {
             int gen = ++generation;
             scene = null; cache.Clear(); plateIndex = 0;
+            SetPath(path);
             ShowStatus("Carregando…");
             SetPlateControls();
             var th = new Thread(() =>
@@ -230,8 +260,16 @@ namespace Bambu3DPreview
         }
 
         /// <summary>Carrega de forma síncrona (usado para gerar imagens de teste).</summary>
+        void SetPath(string path)
+        {
+            currentPath = path;
+            bambuBtn.Visibility = BambuExe() != null && path != null && Path.IsPathRooted(path) && File.Exists(path) ? Visibility.Visible : Visibility.Collapsed;
+            ClearMeasure();
+        }
+
         public void LoadSync(string path, int plate)
         {
+            SetPath(path);
             var sc = ModelLoader.Load(path, null, () => false);
             OnSceneLoaded(sc);
             plateIndex = Math.Max(0, Math.Min(plate, sc.Plates.Count - 1));
@@ -329,6 +367,7 @@ namespace Bambu3DPreview
 
             if (has3d && !wantImage)
             {
+                if (!ReferenceEquals(modelVisual.Content, g.Model)) ClearMeasure();
                 modelVisual.Content = g.Model;
                 if (g.Triangles == 0) ShowStatus("Nenhuma peça nesta plate");
                 else { status.Visibility = Visibility.Collapsed; }
@@ -362,7 +401,9 @@ namespace Bambu3DPreview
         }
 
         // ---------------- geometria ----------------
-        public static PlateGeometry BuildPlate(PlateData plate)
+        public static PlateGeometry BuildPlate(PlateData plate) { return BuildPlate(plate, MaxTriangles); }
+
+        public static PlateGeometry BuildPlate(PlateData plate, int maxTriangles)
         {
             var result = new PlateGeometry { Model = new Model3DGroup(), Bounds = Rect3D.Empty };
             int total = 0;
@@ -373,7 +414,7 @@ namespace Bambu3DPreview
             {
                 Toolpath tp;
                 using (var gs = plate.Gcode()) tp = Gcode.Parse(gs, null);
-                return Gcode.Build(tp, MaxTriangles, plate.GcodeBed);
+                return Gcode.Build(tp, maxTriangles, plate.GcodeBed);
             }
 
             // agrupa por cor para reduzir o número de malhas
@@ -405,7 +446,7 @@ namespace Bambu3DPreview
                 }
 
             // malhas muito grandes: simplificação por agrupamento de vértices (mantém a superfície fechada)
-            if (total > MaxTriangles && gx1 > gx0)
+            if (total > maxTriangles && gx1 > gx0)
             {
                 result.Decimated = true;
                 double diag = Math.Sqrt((gx1 - gx0) * (gx1 - gx0) + (gy1 - gy0) * (gy1 - gy0) + (gz1 - gz0) * (gz1 - gz0));
@@ -436,8 +477,8 @@ namespace Bambu3DPreview
                             if (dst[a] != dst[b] && dst[b] != dst[c] && dst[a] != dst[c]) kept++;
                         }
                     }
-                    if (kept <= MaxTriangles || attempt == 5) { transformed = snapped; break; }
-                    res *= 0.7 * Math.Sqrt(MaxTriangles / (double)kept);
+                    if (kept <= maxTriangles || attempt == 5) { transformed = snapped; break; }
+                    res *= 0.7 * Math.Sqrt(maxTriangles / (double)kept);
                 }
             }
 
@@ -447,7 +488,7 @@ namespace Bambu3DPreview
             {
                 var list = groups[color];
                 int est = 0;
-                foreach (var p in list) est += Math.Min(p.Mesh.TriangleCount, MaxTriangles) + 1;
+                foreach (var p in list) est += Math.Min(p.Mesh.TriangleCount, maxTriangles) + 1;
                 var pts = new Point3DCollection(est * 3);
                 foreach (var p in list)
                 {
@@ -485,7 +526,8 @@ namespace Bambu3DPreview
             if (result.Triangles > 0)
             {
                 result.Bounds = new Rect3D(minX, minY, minZ, maxX - minX, maxY - minY, maxZ - minZ);
-                result.Model.Children.Add(MakeFloor(plate, result.Bounds));
+                result.Floor = MakeFloor(plate, result.Bounds);
+                result.Model.Children.Add(result.Floor);
             }
             result.Model.Freeze();
             return result;
@@ -586,6 +628,7 @@ namespace Bambu3DPreview
                 return;
             }
             lastMouse = e.GetPosition(stage);
+            downPos = lastMouse;
             rotating = e.ChangedButton == MouseButton.Left;
             panning = e.ChangedButton == MouseButton.Right || e.ChangedButton == MouseButton.Middle;
             stage.CaptureMouse();
@@ -593,6 +636,11 @@ namespace Bambu3DPreview
 
         void OnMouseUp(object s, MouseButtonEventArgs e)
         {
+            if (measuring && rotating && e.ChangedButton == MouseButton.Left)
+            {
+                var p = e.GetPosition(stage);
+                if (Math.Abs(p.X - downPos.X) < 4 && Math.Abs(p.Y - downPos.Y) < 4) Pick(e.GetPosition(viewport));
+            }
             rotating = panning = false;
             stage.ReleaseMouseCapture();
             e.Handled = true;
@@ -629,9 +677,115 @@ namespace Bambu3DPreview
             e.Handled = true;
         }
 
+        // ---------------- medir ----------------
+        void ToggleMeasure()
+        {
+            measuring = !measuring;
+            ClearMeasure();
+            measureBtn.Background = measuring ? new SolidColorBrush(theme.Hover) : Brushes.Transparent;
+            SetButtonText(measureBtn, measuring ? "Medindo…" : "Medir");
+            if (measuring) ShowMeasureText("Clique em dois pontos da peça  (Esc sai)");
+        }
+
+        void ClearMeasure()
+        {
+            picks.Clear();
+            measureVisual.Content = null;
+            measureText.Visibility = Visibility.Collapsed;
+            if (measuring) ShowMeasureText("Clique em dois pontos da peça  (Esc sai)");
+        }
+
+        void ShowMeasureText(string t) { measureText.Text = t; measureText.Visibility = Visibility.Visible; }
+
+        void Pick(Point pt)
+        {
+            PlateGeometry g;
+            Model3D floor = cache.TryGetValue(plateIndex, out g) ? g.Floor : null;
+            Point3D? hit = null;
+            VisualTreeHelper.HitTest(viewport, null, r =>
+            {
+                var rr = r as RayMeshGeometry3DHitTestResult;
+                if (rr == null || ReferenceEquals(rr.ModelHit, floor) || rr.VisualHit == measureVisual) return HitTestResultBehavior.Continue;
+                hit = rr.PointHit;
+                return HitTestResultBehavior.Stop;
+            }, new PointHitTestParameters(pt));
+            if (hit == null) return;
+            if (picks.Count >= 2) picks.Clear();
+            picks.Add(hit.Value);
+
+            double mk = Math.Max(0.15, distance * 0.006);
+            var color = Color.FromRgb(0xFF, 0x6A, 0x1A);
+            var mesh = new MeshGeometry3D();
+            foreach (var q in picks) AddBox(mesh, q - new Vector3D(mk, mk, mk), q + new Vector3D(mk, mk, mk));
+            if (picks.Count == 2) AddBeam(mesh, picks[0], picks[1], mk * 0.35);
+            var mat = new MaterialGroup();
+            mat.Children.Add(new DiffuseMaterial(new SolidColorBrush(color)));
+            mat.Children.Add(new EmissiveMaterial(new SolidColorBrush(Color.FromRgb(0x80, 0x30, 0x00))));
+            measureVisual.Content = new GeometryModel3D(mesh, mat) { BackMaterial = mat };
+
+            if (picks.Count == 1) ShowMeasureText("Agora clique no segundo ponto");
+            else
+            {
+                var d = picks[1] - picks[0];
+                var br = CultureInfo.GetCultureInfo("pt-BR");
+                ShowMeasureText(string.Format(br, "{0:0.0} mm   (X {1:0.0} · Y {2:0.0} · Z {3:0.0})", d.Length, Math.Abs(d.X), Math.Abs(d.Y), Math.Abs(d.Z)));
+            }
+        }
+
+        static void AddBox(MeshGeometry3D m, Point3D a, Point3D b)
+        {
+            int i0 = m.Positions.Count;
+            for (int k = 0; k < 8; k++) m.Positions.Add(new Point3D((k & 1) == 0 ? a.X : b.X, (k & 2) == 0 ? a.Y : b.Y, (k & 4) == 0 ? a.Z : b.Z));
+            int[] f = { 0,2,3, 0,3,1, 4,5,7, 4,7,6, 0,1,5, 0,5,4, 2,6,7, 2,7,3, 0,4,6, 0,6,2, 1,3,7, 1,7,5 };
+            foreach (int k in f) m.TriangleIndices.Add(i0 + k);
+        }
+
+        static void AddBeam(MeshGeometry3D m, Point3D a, Point3D b, double r)
+        {
+            var d = b - a; if (d.Length < 1e-6) return;
+            d.Normalize();
+            var u = Vector3D.CrossProduct(d, Math.Abs(d.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)); u.Normalize();
+            var v = Vector3D.CrossProduct(d, u);
+            int i0 = m.Positions.Count;
+            var c = new[] { u + v, u - v, -u - v, -u + v };
+            foreach (var o in c) m.Positions.Add(a + o * r);
+            foreach (var o in c) m.Positions.Add(b + o * r);
+            for (int k = 0; k < 4; k++)
+            {
+                int k2 = (k + 1) % 4;
+                m.TriangleIndices.Add(i0 + k); m.TriangleIndices.Add(i0 + 4 + k); m.TriangleIndices.Add(i0 + 4 + k2);
+                m.TriangleIndices.Add(i0 + k); m.TriangleIndices.Add(i0 + 4 + k2); m.TriangleIndices.Add(i0 + k2);
+            }
+        }
+
+        // ---------------- abrir no Bambu Studio ----------------
+        static string BambuExe()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\bambu-studio.exe"))
+                {
+                    var v = k == null ? null : k.GetValue("") as string;
+                    if (!string.IsNullOrEmpty(v) && File.Exists(v.Trim('"'))) return v.Trim('"');
+                }
+            }
+            catch { }
+            string def = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Bambu Studio", "bambu-studio.exe");
+            return File.Exists(def) ? def : null;
+        }
+
+        void OpenInBambu()
+        {
+            var exe = BambuExe();
+            if (exe == null || currentPath == null) return;
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "\"" + currentPath + "\"") { UseShellExecute = false }); }
+            catch (Exception ex) { ShowMeasureText("Não foi possível abrir: " + ex.Message); }
+        }
+
         void OnKey(object s, KeyEventArgs e)
         {
-            if (e.Key == Key.PageDown || e.Key == Key.OemPeriod) { ChangePlate(1); e.Handled = true; }
+            if (e.Key == Key.Escape && measuring) { ToggleMeasure(); e.Handled = true; }
+            else if (e.Key == Key.PageDown || e.Key == Key.OemPeriod) { ChangePlate(1); e.Handled = true; }
             else if (e.Key == Key.PageUp || e.Key == Key.OemComma) { ChangePlate(-1); e.Handled = true; }
         }
     }

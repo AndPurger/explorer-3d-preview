@@ -19,6 +19,11 @@ Feito para organizar pastas grandes de projetos de impressão 3D, com suporte a 
 - **Arquivos enormes** são simplificados automaticamente por agrupamento de vértices, sem deixar buracos.
 - **Tema claro/escuro** seguindo o Windows.
 - Também lê 3MF genéricos (componentes, extensão *production*), STL binário/ASCII e OBJ.
+- **3MF só fatiado** (baixado da impressora, sem o modelo): a peça é reconstruída do G-code em cinza com sombreamento suave. 3MF com modelo continuam iguais.
+- **Medir**: ative o botão e clique em dois pontos da peça para ver a distância em mm (com X/Y/Z). Esc sai.
+- **Abrir no Bambu Studio**: botão no rodapé abre o arquivo selecionado.
+- **Miniaturas nos ícones**: a peça em 3D com o ícone da Bambu Lab no canto, na cor do tipo (3MF verde, STL azul, OBJ laranja). Arquivos só fatiados ganham a etiqueta "FATIADO".
+- **Colunas no modo Detalhes**: Conteúdo 3D (Modelo 3D / Só fatiado), Tamanho da peça, Plates, Tempo de impressão, Peso (g) e Filamento. Clique com o botão direito no cabeçalho das colunas → *Mais…* para adicioná-las.
 
 ## Instalação
 
@@ -61,7 +66,11 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 |---|---|
 | `src/ModelLoader.cs` | Leitura de 3MF (plates, componentes, filamentos, mesa), STL e OBJ |
 | `src/PreviewView.cs` | Interface WPF: viewport 3D, câmera orbital, barra de plates |
-| `src/PreviewHandler.cs` | Preview handler COM (`IPreviewHandler`, `IInitializeWithStream/File`) |
+| `src/PreviewHandler.cs` | Preview handler COM (`IPreviewHandler`, `IInitializeWithFile`) |
+| `src/Gcode.cs` | Reconstrução 3D de arquivos só fatiados a partir do G-code |
+| `src/Shell.cs` | Miniaturas (`IThumbnailProvider`) e colunas (`IPropertyStore`) |
+| `src/Summary.cs` | Leitura rápida de tempo, peso, filamento, plates e tamanho |
+| `src/Bambu3DPreview.propdesc` | Definição das colunas para o Windows |
 | `src/Viewer.cs` | Visualizador avulso e gerador de imagens (`--snapshot`) |
 | `build.ps1` / `install.ps1` / `uninstall.ps1` / `register-machine.ps1` | Compilação e registro |
 
@@ -77,6 +86,10 @@ A **Windows Explorer preview-pane handler** for 3D printing files (`.3mf`, `.stl
 - Toggle to the slicer's embedded plate thumbnail.
 - Shows object count, triangle count, overall size, and part names.
 - Very large meshes are simplified with vertex clustering.
+- Sliced-only 3MFs (no model inside) are rebuilt from the G-code in gray.
+- Measure tool (click two points) and an "Open in Bambu Studio" button.
+- Icon thumbnails with a Bambu Lab badge colored by type (3MF green, STL blue, OBJ orange).
+- Details-view columns: content, size, plates, print time, weight, filament.
 
 **Install:** run `build.ps1`, then `install.ps1` (asks for admin once: `prevhost.exe` only loads machine-registered handlers and can't read user AppData). Press **Alt+P** in Explorer. **Uninstall:** `uninstall.ps1`.
 

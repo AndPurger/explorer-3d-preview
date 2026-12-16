@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colunas de detalhes do Explorer para arquivos 3D (3MF, STL, OBJ). -->
+<schema xmlns="http://schemas.microsoft.com/windows/2006/propertydescription" schemaVersion="1.0">
+  <propertyDescriptionList publisher="Bambu3DPreview" product="Bambu3DPreview">
+    <propertyDescription name="Bambu3DPreview.PrintTime" formatID="{5F2E8C91-3A47-4D6B-B1E8-0C9A7D24F361}" propID="2">
+      <searchInfo inInvertedIndex="false" isColumn="true" columnIndexType="OnDemand"/>
+      <typeInfo type="UInt64" isInnate="true" isViewable="true"/>
+      <labelInfo label="Tempo de impressão"/>
+      <displayInfo displayType="Number" defaultColumnWidth="14" alignment="Right">
+        <numberFormat formatAs="Duration"/>
+      </displayInfo>
+    </propertyDescription>
+    <propertyDescription name="Bambu3DPreview.Weight" formatID="{5F2E8C91-3A47-4D6B-B1E8-0C9A7D24F361}" propID="3">
+      <searchInfo inInvertedIndex="false" isColumn="true" columnIndexType="OnDemand"/>
+      <typeInfo type="Double" isInnate="true" isViewable="true"/>
+      <labelInfo label="Peso (g)"/>
+      <displayInfo displayType="Number" defaultColumnWidth="10" alignment="Right"/>
+    </propertyDescription>
+    <propertyDescription name="Bambu3DPreview.Filament" formatID="{5F2E8C91-3A47-4D6B-B1E8-0C9A7D24F361}" propID="4">
+      <searchInfo inInvertedIndex="true" isColumn="true" columnIndexType="OnDemand"/>
+      <typeInfo type="String" isInnate="true" isViewable="true"/>
+      <labelInfo label="Filamento"/>
+      <displayInfo displayType="String" defaultColumnWidth="12"/>
+    </propertyDescription>
+    <propertyDescription name="Bambu3DPreview.Plates" formatID="{5F2E8C91-3A47-4D6B-B1E8-0C9A7D24F361}" propID="5">
+      <searchInfo inInvertedIndex="false" isColumn="true" columnIndexType="OnDemand"/>
+      <typeInfo type="UInt32" isInnate="true" isViewable="true"/>
+      <labelInfo label="Plates"/>
+      <displayInfo displayType="Number" defaultColumnWidth="8" alignment="Right"/>
+    </propertyDescription>
+    <propertyDescription name="Bambu3DPreview.Dimensions" formatID="{5F2E8C91-3A47-4D6B-B1E8-0C9A7D24F361}" propID="6">
+      <searchInfo inInvertedIndex="false" isColumn="true" columnIndexType="OnDemand"/>
+      <typeInfo type="String" isInnate="true" isViewable="true"/>
+      <labelInfo label="Tamanho da peça"/>
+      <displayInfo displayType="String" defaultColumnWidth="20"/>
+    </propertyDescription>
+    <propertyDescription name="Bambu3DPreview.Content" formatID="{5F2E8C91-3A47-4D6B-B1E8-0C9A7D24F361}" propID="7">
+      <searchInfo inInvertedIndex="true" isColumn="true" columnIndexType="OnDemand"/>
+      <typeInfo type="String" isInnate="true" isViewable="true"/>
+      <labelInfo label="Conteúdo 3D"/>
+      <displayInfo displayType="String" defaultColumnWidth="12"/>
+    </propertyDescription>
+  </propertyDescriptionList>
+</schema>

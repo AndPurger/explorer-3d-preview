@@ -71,7 +71,7 @@ namespace Bambu3DPreview
     [Guid(PreviewHandler.ClsidString)]
     [ClassInterface(ClassInterfaceType.None)]
     [ProgId("Bambu3DPreview.PreviewHandler")]
-    public class PreviewHandler : IPreviewHandler, IPreviewHandlerVisuals, IInitializeWithFile, IInitializeWithStream, IObjectWithSite, IOleWindow
+    public class PreviewHandler : IPreviewHandler, IPreviewHandlerVisuals, IInitializeWithFile, IObjectWithSite, IOleWindow
     {
         public const string ClsidString = "7A3E5B1D-4C2F-4E8A-9B61-3D0F5C2A8E47";
 
@@ -94,7 +94,8 @@ namespace Bambu3DPreview
         // ---- inicialização ----
         void IInitializeWithFile.Initialize(string path, uint mode) { filePath = path; streamData = null; }
 
-        void IInitializeWithStream.Initialize(IStream stream, uint mode)
+        // sem IInitializeWithStream: o Explorer passa o caminho completo (usado no botão do Bambu Studio)
+        void InitializeFromStream(IStream stream, uint mode)
         {
             filePath = null;
             try
