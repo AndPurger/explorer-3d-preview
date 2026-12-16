@@ -305,7 +305,8 @@ namespace Bambu3DPreview
             var plate = scene.Plates[plateIndex];
             BitmapImage thumb = plate.Thumbnail != null ? Decode(plate.Thumbnail) : null;
             modeBtn.Visibility = thumb != null ? Visibility.Visible : Visibility.Collapsed;
-            SetButtonText(modeBtn, showImage ? "Ver em 3D" : "Miniatura");
+            bool slicedPlate = plate.Gcode != null && !HasMesh(plate);
+            SetButtonText(modeBtn, (slicedPlate ? !showImage : showImage) ? "Ver em 3D" : "Miniatura");
 
             var names = new List<string>();
             foreach (var o in plate.Objects) names.Add(o.Name);
@@ -326,7 +327,9 @@ namespace Bambu3DPreview
 
             // sem nada para desenhar em 3D: mostra a miniatura em vez de "Nenhuma peça"
             bool empty3d = has3d && g.Triangles == 0;
-            bool wantImage = thumb != null && (showImage || !has3d || empty3d);
+            bool sliced = plate.Gcode != null && !HasMesh(plate);
+            bool imageMode = sliced ? !showImage : showImage;
+            bool wantImage = thumb != null && (imageMode || !has3d || empty3d);
             if (empty3d && thumb != null)
             {
                 info.Text = print + (plate.Objects.Count > 0 ? count + " · " : "") + "sem modelo 3D no arquivo, mostrando a miniatura";
@@ -346,6 +349,12 @@ namespace Bambu3DPreview
             else if (!has3d && !showImage) ShowStatus(thumb != null ? "" : "Montando visualização 3D…");
             else status.Visibility = Visibility.Collapsed;
             if (!has3d && thumb != null && !showImage) { status.Visibility = Visibility.Collapsed; }
+        }
+
+        static bool HasMesh(PlateData plate)
+        {
+            foreach (var o in plate.Objects) if (o.Parts.Count > 0) return true;
+            return false;
         }
 
         void ShowStatus(string text)
@@ -381,7 +390,7 @@ namespace Bambu3DPreview
             {
                 Toolpath tp;
                 using (var s = plate.Gcode()) tp = Gcode.Parse(s, null);
-                var gg = Gcode.Build(tp, MaxTriangles, plate.GcodeBed, ModelColor);
+                var gg = Gcode.Build(tp, MaxTriangles, plate.GcodeBed, plate.FilamentColors.Count > 0 ? plate.FilamentColors[0] : ModelLoader.DefaultColor);
                 gg.IsToolpath = true;
                 return gg;
             }
@@ -395,8 +404,7 @@ namespace Bambu3DPreview
                 foreach (var p in o.Parts)
                 {
                     List<Placement> l;
-                    // tudo na mesma cor clara: forma da peça fica mais fácil de ver
-                    Color pc = ModelColor;
+                    Color pc = p.Color;
                     if (!groups.TryGetValue(pc, out l)) { l = new List<Placement>(); groups[pc] = l; order.Add(pc); }
                     l.Add(p);
                 }
