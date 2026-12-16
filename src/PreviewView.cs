@@ -368,6 +368,14 @@ namespace Bambu3DPreview
             int total = 0;
             foreach (var o in plate.Objects) foreach (var p in o.Parts) total += p.Mesh.TriangleCount;
 
+            // 3MF só com fatiamento (sem modelo no "Preparar"): monta a peça a partir do G-code
+            if (total == 0 && plate.Gcode != null)
+            {
+                Toolpath tp;
+                using (var gs = plate.Gcode()) tp = Gcode.Parse(gs, null);
+                return Gcode.Build(tp, MaxTriangles, plate.GcodeBed);
+            }
+
             // agrupa por cor para reduzir o número de malhas
             var groups = new Dictionary<Color, List<Placement>>();
             var order = new List<Color>();
@@ -496,7 +504,7 @@ namespace Bambu3DPreview
             if (p.Z < minZ) minZ = p.Z; if (p.Z > maxZ) maxZ = p.Z;
         }
 
-        static Model3D MakeFloor(PlateData plate, Rect3D b)
+        public static Model3D MakeFloor(PlateData plate, Rect3D b)
         {
             double x0, y0, w, h;
             double cx = b.X + b.SizeX / 2, cy = b.Y + b.SizeY / 2;

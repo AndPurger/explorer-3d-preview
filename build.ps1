@@ -11,7 +11,7 @@ $refs = @(
     "$fw\System.IO.Compression.dll", "$wpf\WindowsBase.dll", "$wpf\PresentationCore.dll", "$wpf\PresentationFramework.dll"
 ) | ForEach-Object { "/r:$_" }
 
-$lib = @("$root\src\ModelLoader.cs", "$root\src\PreviewView.cs", "$root\src\PreviewHandler.cs")
+$lib = @("$root\src\ModelLoader.cs", "$root\src\PreviewView.cs", "$root\src\PreviewHandler.cs", "$root\src\Gcode.cs")
 & "$fw\csc.exe" /nologo /target:library /platform:anycpu /optimize+ /out:"$out\Bambu3DPreview.dll" $refs $lib
 if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar a DLL" }
 
